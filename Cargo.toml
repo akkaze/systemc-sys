@@ -1,0 +1,23 @@
+[package]
+name = "systemc-sys"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+description = "底层 Rust FFI 绑定：Accellera SystemC C++ 仿真内核（信号、模块、时钟、事件、VCD 追踪、TLM-2.0）"
+repository = "https://github.com/akkaze/systemc-sys"
+keywords = ["systemc", "simulation", "eda", "ffi", "esl"]
+categories = ["external-ffi-bindings", "simulation"]
+links = "systemc"
+build = "build.rs"
+exclude = [
+    "third_party/**",
+    ".github/**",
+]
+
+[build-dependencies]
+cc = "1"
+cmake = "0.1"
+pkg-config = "0.3"
+
+[dependencies]
