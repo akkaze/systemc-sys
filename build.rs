@@ -8,9 +8,27 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
+/// 门面层的 C++ 源文件，按职责拆分，逐个交给 cc 编译。
+const SHIM_SOURCES: &[&str] = &[
+    "shim/systemc_kernel.cpp",
+    "shim/systemc_module.cpp",
+    "shim/systemc_signal.cpp",
+    "shim/systemc_clock_event.cpp",
+    "shim/systemc_port.cpp",
+    "shim/systemc_fifo.cpp",
+    "shim/systemc_sync.cpp",
+    "shim/systemc_tlm.cpp",
+    "shim/systemc_analysis.cpp",
+    "shim/systemc_hierarchy.cpp",
+    "shim/systemc_interop.cpp",
+];
+
 fn main() {
-    println!("cargo:rerun-if-changed=shim/systemc_shim.cpp");
+    println!("cargo:rerun-if-changed=shim/systemc_shim_internal.h");
     println!("cargo:rerun-if-changed=shim/systemc_shim.h");
+    for source in SHIM_SOURCES {
+        println!("cargo:rerun-if-changed={source}");
+    }
     println!("cargo:rerun-if-env-changed=SYSTEMC_HOME");
     println!("cargo:rerun-if-env-changed=SYSTEMC_INCLUDE_DIR");
     println!("cargo:rerun-if-env-changed=SYSTEMC_LIB_DIR");
@@ -103,8 +121,10 @@ fn main() {
         // SystemC 2.x（如发行版仓库里的 C++14 构建）与这里的 C++17
         // 会因此链接失败，而两者 ABI 实际兼容（均为 C++11 及以上的
         // std::string 实现），所以关闭这项编译期检查。
-        .define("SC_DISABLE_API_VERSION_CHECK", None)
-        .file("shim/systemc_shim.cpp");
+        .define("SC_DISABLE_API_VERSION_CHECK", None);
+    for source in SHIM_SOURCES {
+        build.file(source);
+    }
     for include in &include_dirs {
         build.include(include);
     }

@@ -2,7 +2,8 @@
 //!
 //! 本 crate 只提供与 C ABI 一一对应的原始函数声明，安全封装见 `systemc-rs`。
 //! SystemC 的可编程接口是 C++ 模板库，无法直接绑定，因此仓库内的
-//! `shim/systemc_shim.cpp` 提供了一层 `extern "C"` 门面，本文件声明其 ABI。
+//! `shim/` 目录提供了一层 `extern "C"` 门面（按职责拆分为多个 `.cpp`，
+//! 共享声明在 `shim/systemc_shim_internal.h`），本文件声明其 ABI。
 //!
 //! # 构建依赖
 //!
