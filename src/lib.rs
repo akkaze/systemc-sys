@@ -2,7 +2,8 @@
 //!
 //! 本 crate 只提供与 C ABI 一一对应的原始函数声明，安全封装见 `systemc-rs`。
 //! SystemC 的可编程接口是 C++ 模板库，无法直接绑定，因此仓库内的
-//! `shim/systemc_shim.cpp` 提供了一层 `extern "C"` 门面，本文件声明其 ABI。
+//! `shim/` 目录提供了一层 `extern "C"` 门面（按职责拆分为多个 `.cpp`，
+//! 共享声明在 `shim/systemc_shim_internal.h`），本文件声明其 ABI。
 //!
 //! # 构建依赖
 //!
@@ -59,6 +60,9 @@ opaque!(
     sysc_tlm_payload,
     sysc_tlm_initiator,
     sysc_tlm_target,
+    sysc_tlm_custom_payload,
+    sysc_tlm_custom_initiator,
+    sysc_tlm_custom_target,
     sysc_port,
     sysc_fifo,
     sysc_mutex,
@@ -126,8 +130,9 @@ pub struct sysc_tlm_dmi {
 }
 
 /// TLM 回调：延迟参数以秒为单位，可被调用方修改。
-pub type sysc_tlm_b_transport_fn =
-    Option<unsafe extern "C" fn(user: *mut c_void, payload: *mut sysc_tlm_payload, delay_s: *mut c_double)>;
+pub type sysc_tlm_b_transport_fn = Option<
+    unsafe extern "C" fn(user: *mut c_void, payload: *mut sysc_tlm_payload, delay_s: *mut c_double),
+>;
 pub type sysc_tlm_nb_transport_fn = Option<
     unsafe extern "C" fn(
         user: *mut c_void,
@@ -137,13 +142,34 @@ pub type sysc_tlm_nb_transport_fn = Option<
     ) -> c_int,
 >;
 pub type sysc_tlm_get_dmi_fn = Option<
-    unsafe extern "C" fn(user: *mut c_void, payload: *mut sysc_tlm_payload, dmi: *mut sysc_tlm_dmi) -> c_int,
+    unsafe extern "C" fn(
+        user: *mut c_void,
+        payload: *mut sysc_tlm_payload,
+        dmi: *mut sysc_tlm_dmi,
+    ) -> c_int,
 >;
-pub type sysc_tlm_transport_dbg_fn = Option<
-    unsafe extern "C" fn(user: *mut c_void, payload: *mut sysc_tlm_payload) -> u32,
->;
+pub type sysc_tlm_transport_dbg_fn =
+    Option<unsafe extern "C" fn(user: *mut c_void, payload: *mut sysc_tlm_payload) -> u32>;
 pub type sysc_tlm_invalidate_dmi_fn =
     Option<unsafe extern "C" fn(user: *mut c_void, start: u64, end: u64)>;
+pub type sysc_tlm_extension_clone_fn =
+    Option<unsafe extern "C" fn(value: *const c_void) -> *mut c_void>;
+pub type sysc_tlm_extension_free_fn = Option<unsafe extern "C" fn(value: *mut c_void)>;
+pub type sysc_tlm_custom_b_transport_fn = Option<
+    unsafe extern "C" fn(
+        user: *mut c_void,
+        payload: *mut sysc_tlm_custom_payload,
+        delay_s: *mut c_double,
+    ),
+>;
+pub type sysc_tlm_custom_nb_transport_fn = Option<
+    unsafe extern "C" fn(
+        user: *mut c_void,
+        payload: *mut sysc_tlm_custom_payload,
+        phase: *mut u32,
+        delay_s: *mut c_double,
+    ) -> c_int,
+>;
 
 extern "C" {
     // ---------- 版本 ----------
@@ -259,10 +285,21 @@ extern "C" {
     pub fn sysc_event_free(event: *mut sysc_event);
 
     // ---------- VCD 波形追踪 ----------
-    pub fn sysc_trace_file_new(basename: *const c_char, unit: sysc_time_unit) -> *mut sysc_trace_file;
+    pub fn sysc_trace_file_new(
+        basename: *const c_char,
+        unit: sysc_time_unit,
+    ) -> *mut sysc_trace_file;
     pub fn sysc_trace_file_close(file: *mut sysc_trace_file);
-    pub fn sysc_trace_signal(file: *mut sysc_trace_file, signal: *const sysc_signal, name: *const c_char);
-    pub fn sysc_trace_clock(file: *mut sysc_trace_file, clock: *const sysc_clock, name: *const c_char);
+    pub fn sysc_trace_signal(
+        file: *mut sysc_trace_file,
+        signal: *const sysc_signal,
+        name: *const c_char,
+    );
+    pub fn sysc_trace_clock(
+        file: *mut sysc_trace_file,
+        clock: *const sysc_clock,
+        name: *const c_char,
+    );
 
     // ---------- TLM-2.0 负载 ----------
     pub fn sysc_tlm_payload_new() -> *mut sysc_tlm_payload;
@@ -279,11 +316,29 @@ extern "C" {
     pub fn sysc_tlm_payload_set_streaming_width(payload: *mut sysc_tlm_payload, width: u32);
     pub fn sysc_tlm_payload_byte_enable(payload: *mut sysc_tlm_payload) -> *mut u8;
     pub fn sysc_tlm_payload_byte_enable_length(payload: *const sysc_tlm_payload) -> u32;
-    pub fn sysc_tlm_payload_set_byte_enable(payload: *mut sysc_tlm_payload, enable: *mut u8, length: u32);
+    pub fn sysc_tlm_payload_set_byte_enable(
+        payload: *mut sysc_tlm_payload,
+        enable: *mut u8,
+        length: u32,
+    );
     pub fn sysc_tlm_payload_response(payload: *const sysc_tlm_payload) -> c_int;
     pub fn sysc_tlm_payload_set_response(payload: *mut sysc_tlm_payload, response: c_int);
     pub fn sysc_tlm_payload_dmi_allowed(payload: *const sysc_tlm_payload) -> c_int;
     pub fn sysc_tlm_payload_set_dmi_allowed(payload: *mut sysc_tlm_payload, allowed: c_int);
+
+    // ---------- TLM 自定义扩展 ----------
+    pub fn sysc_tlm_payload_extension_set(
+        payload: *mut sysc_tlm_payload,
+        key: u32,
+        value: *mut c_void,
+        clone: sysc_tlm_extension_clone_fn,
+        free: sysc_tlm_extension_free_fn,
+    ) -> c_int;
+    pub fn sysc_tlm_payload_extension_get(
+        payload: *const sysc_tlm_payload,
+        key: u32,
+    ) -> *mut c_void;
+    pub fn sysc_tlm_payload_extension_remove(payload: *mut sysc_tlm_payload, key: u32) -> c_int;
 
     // ---------- TLM-2.0 目标端 ----------
     pub fn sysc_tlm_target_new(name: *const c_char) -> *mut sysc_tlm_target;
@@ -346,6 +401,66 @@ extern "C" {
         dmi: *mut sysc_tlm_dmi,
     ) -> c_int;
 
+    // ---------- TLM 自定义协议 ----------
+    pub fn sysc_tlm_custom_payload_new() -> *mut sysc_tlm_custom_payload;
+    pub fn sysc_tlm_custom_payload_free(payload: *mut sysc_tlm_custom_payload);
+    pub fn sysc_tlm_custom_payload_address(payload: *const sysc_tlm_custom_payload) -> u64;
+    pub fn sysc_tlm_custom_payload_set_address(payload: *mut sysc_tlm_custom_payload, address: u64);
+    pub fn sysc_tlm_custom_payload_data(payload: *mut sysc_tlm_custom_payload) -> *mut u8;
+    pub fn sysc_tlm_custom_payload_data_length(payload: *const sysc_tlm_custom_payload) -> u32;
+    pub fn sysc_tlm_custom_payload_set_data(
+        payload: *mut sysc_tlm_custom_payload,
+        data: *mut u8,
+        length: u32,
+    );
+    pub fn sysc_tlm_custom_payload_metadata(payload: *const sysc_tlm_custom_payload) -> u64;
+    pub fn sysc_tlm_custom_payload_set_metadata(
+        payload: *mut sysc_tlm_custom_payload,
+        metadata: u64,
+    );
+    pub fn sysc_tlm_custom_target_new(
+        name: *const c_char,
+        protocol_id: u32,
+    ) -> *mut sysc_tlm_custom_target;
+    pub fn sysc_tlm_custom_target_name(target: *const sysc_tlm_custom_target) -> *const c_char;
+    pub fn sysc_tlm_custom_target_set_b_transport(
+        target: *mut sysc_tlm_custom_target,
+        function: sysc_tlm_custom_b_transport_fn,
+        user: *mut c_void,
+    );
+    pub fn sysc_tlm_custom_target_set_nb_transport_fw(
+        target: *mut sysc_tlm_custom_target,
+        function: sysc_tlm_custom_nb_transport_fn,
+        user: *mut c_void,
+    );
+    pub fn sysc_tlm_custom_initiator_new(
+        name: *const c_char,
+        protocol_id: u32,
+    ) -> *mut sysc_tlm_custom_initiator;
+    pub fn sysc_tlm_custom_initiator_name(
+        initiator: *const sysc_tlm_custom_initiator,
+    ) -> *const c_char;
+    pub fn sysc_tlm_custom_initiator_set_nb_transport_bw(
+        initiator: *mut sysc_tlm_custom_initiator,
+        function: sysc_tlm_custom_nb_transport_fn,
+        user: *mut c_void,
+    );
+    pub fn sysc_tlm_custom_bind(
+        initiator: *mut sysc_tlm_custom_initiator,
+        target: *mut sysc_tlm_custom_target,
+    ) -> c_int;
+    pub fn sysc_tlm_custom_initiator_b_transport(
+        initiator: *mut sysc_tlm_custom_initiator,
+        payload: *mut sysc_tlm_custom_payload,
+        delay_s: *mut c_double,
+    );
+    pub fn sysc_tlm_custom_initiator_nb_transport_fw(
+        initiator: *mut sysc_tlm_custom_initiator,
+        payload: *mut sysc_tlm_custom_payload,
+        phase: *mut u32,
+        delay_s: *mut c_double,
+    ) -> c_int;
+
     // ---------- 端口 ----------
     pub fn sysc_port_default_event(port: *const sysc_port) -> *const sysc_event;
 
@@ -383,8 +498,11 @@ extern "C" {
 
     // ---------- 进程句柄与动态进程 ----------
     pub fn sysc_current_process() -> *mut sysc_process;
-    pub fn sysc_spawn_thread(name: *const c_char, function: sysc_fn, user: *mut c_void)
-        -> *mut sysc_process;
+    pub fn sysc_spawn_thread(
+        name: *const c_char,
+        function: sysc_fn,
+        user: *mut c_void,
+    ) -> *mut sysc_process;
     pub fn sysc_process_name(process: *const sysc_process) -> *const c_char;
     pub fn sysc_process_suspend(process: *mut sysc_process);
     pub fn sysc_process_resume(process: *mut sysc_process);
@@ -412,7 +530,11 @@ extern "C" {
         unit: sysc_time_unit,
     );
     pub fn sysc_quantum_keeper_reset(keeper: *mut sysc_quantum_keeper);
-    pub fn sysc_quantum_keeper_inc(keeper: *mut sysc_quantum_keeper, value: c_double, unit: sysc_time_unit);
+    pub fn sysc_quantum_keeper_inc(
+        keeper: *mut sysc_quantum_keeper,
+        value: c_double,
+        unit: sysc_time_unit,
+    );
     pub fn sysc_quantum_keeper_sync(keeper: *mut sysc_quantum_keeper);
     pub fn sysc_quantum_keeper_local_time(
         keeper: *const sysc_quantum_keeper,
@@ -437,8 +559,10 @@ extern "C" {
         target: *mut sysc_tlm_target,
         path: *const c_char,
     ) -> sysc_bind_status;
-    pub fn sysc_clock_bind_external_port(clock: *mut sysc_clock, path: *const c_char)
-        -> sysc_bind_status;
+    pub fn sysc_clock_bind_external_port(
+        clock: *mut sysc_clock,
+        path: *const c_char,
+    ) -> sysc_bind_status;
 
     pub fn sysc_signal_bool_bind_external_port(
         signal: *mut sysc_signal,
@@ -532,13 +656,55 @@ macro_rules! declare_port {
     };
 }
 
-declare_port!(c_int, sysc_port_bool_new, sysc_port_bool_read, sysc_port_bool_write, sysc_port_bool_bind);
-declare_port!(i32, sysc_port_int32_new, sysc_port_int32_read, sysc_port_int32_write, sysc_port_int32_bind);
-declare_port!(u32, sysc_port_uint32_new, sysc_port_uint32_read, sysc_port_uint32_write, sysc_port_uint32_bind);
-declare_port!(i64, sysc_port_int64_new, sysc_port_int64_read, sysc_port_int64_write, sysc_port_int64_bind);
-declare_port!(u64, sysc_port_uint64_new, sysc_port_uint64_read, sysc_port_uint64_write, sysc_port_uint64_bind);
-declare_port!(f32, sysc_port_float_new, sysc_port_float_read, sysc_port_float_write, sysc_port_float_bind);
-declare_port!(f64, sysc_port_double_new, sysc_port_double_read, sysc_port_double_write, sysc_port_double_bind);
+declare_port!(
+    c_int,
+    sysc_port_bool_new,
+    sysc_port_bool_read,
+    sysc_port_bool_write,
+    sysc_port_bool_bind
+);
+declare_port!(
+    i32,
+    sysc_port_int32_new,
+    sysc_port_int32_read,
+    sysc_port_int32_write,
+    sysc_port_int32_bind
+);
+declare_port!(
+    u32,
+    sysc_port_uint32_new,
+    sysc_port_uint32_read,
+    sysc_port_uint32_write,
+    sysc_port_uint32_bind
+);
+declare_port!(
+    i64,
+    sysc_port_int64_new,
+    sysc_port_int64_read,
+    sysc_port_int64_write,
+    sysc_port_int64_bind
+);
+declare_port!(
+    u64,
+    sysc_port_uint64_new,
+    sysc_port_uint64_read,
+    sysc_port_uint64_write,
+    sysc_port_uint64_bind
+);
+declare_port!(
+    f32,
+    sysc_port_float_new,
+    sysc_port_float_read,
+    sysc_port_float_write,
+    sysc_port_float_bind
+);
+declare_port!(
+    f64,
+    sysc_port_double_new,
+    sysc_port_double_read,
+    sysc_port_double_write,
+    sysc_port_double_bind
+);
 
 macro_rules! declare_fifo {
     ($ty:ty, $new:ident, $read:ident, $write:ident, $nb_read:ident, $nb_write:ident, $peek:ident, $nb_peek:ident) => {
@@ -554,13 +720,76 @@ macro_rules! declare_fifo {
     };
 }
 
-declare_fifo!(c_int, sysc_fifo_bool_new, sysc_fifo_bool_read, sysc_fifo_bool_write, sysc_fifo_bool_nb_read, sysc_fifo_bool_nb_write, sysc_fifo_bool_peek, sysc_fifo_bool_nb_peek);
-declare_fifo!(i32, sysc_fifo_int32_new, sysc_fifo_int32_read, sysc_fifo_int32_write, sysc_fifo_int32_nb_read, sysc_fifo_int32_nb_write, sysc_fifo_int32_peek, sysc_fifo_int32_nb_peek);
-declare_fifo!(u32, sysc_fifo_uint32_new, sysc_fifo_uint32_read, sysc_fifo_uint32_write, sysc_fifo_uint32_nb_read, sysc_fifo_uint32_nb_write, sysc_fifo_uint32_peek, sysc_fifo_uint32_nb_peek);
-declare_fifo!(i64, sysc_fifo_int64_new, sysc_fifo_int64_read, sysc_fifo_int64_write, sysc_fifo_int64_nb_read, sysc_fifo_int64_nb_write, sysc_fifo_int64_peek, sysc_fifo_int64_nb_peek);
-declare_fifo!(u64, sysc_fifo_uint64_new, sysc_fifo_uint64_read, sysc_fifo_uint64_write, sysc_fifo_uint64_nb_read, sysc_fifo_uint64_nb_write, sysc_fifo_uint64_peek, sysc_fifo_uint64_nb_peek);
-declare_fifo!(f32, sysc_fifo_float_new, sysc_fifo_float_read, sysc_fifo_float_write, sysc_fifo_float_nb_read, sysc_fifo_float_nb_write, sysc_fifo_float_peek, sysc_fifo_float_nb_peek);
-declare_fifo!(f64, sysc_fifo_double_new, sysc_fifo_double_read, sysc_fifo_double_write, sysc_fifo_double_nb_read, sysc_fifo_double_nb_write, sysc_fifo_double_peek, sysc_fifo_double_nb_peek);
+declare_fifo!(
+    c_int,
+    sysc_fifo_bool_new,
+    sysc_fifo_bool_read,
+    sysc_fifo_bool_write,
+    sysc_fifo_bool_nb_read,
+    sysc_fifo_bool_nb_write,
+    sysc_fifo_bool_peek,
+    sysc_fifo_bool_nb_peek
+);
+declare_fifo!(
+    i32,
+    sysc_fifo_int32_new,
+    sysc_fifo_int32_read,
+    sysc_fifo_int32_write,
+    sysc_fifo_int32_nb_read,
+    sysc_fifo_int32_nb_write,
+    sysc_fifo_int32_peek,
+    sysc_fifo_int32_nb_peek
+);
+declare_fifo!(
+    u32,
+    sysc_fifo_uint32_new,
+    sysc_fifo_uint32_read,
+    sysc_fifo_uint32_write,
+    sysc_fifo_uint32_nb_read,
+    sysc_fifo_uint32_nb_write,
+    sysc_fifo_uint32_peek,
+    sysc_fifo_uint32_nb_peek
+);
+declare_fifo!(
+    i64,
+    sysc_fifo_int64_new,
+    sysc_fifo_int64_read,
+    sysc_fifo_int64_write,
+    sysc_fifo_int64_nb_read,
+    sysc_fifo_int64_nb_write,
+    sysc_fifo_int64_peek,
+    sysc_fifo_int64_nb_peek
+);
+declare_fifo!(
+    u64,
+    sysc_fifo_uint64_new,
+    sysc_fifo_uint64_read,
+    sysc_fifo_uint64_write,
+    sysc_fifo_uint64_nb_read,
+    sysc_fifo_uint64_nb_write,
+    sysc_fifo_uint64_peek,
+    sysc_fifo_uint64_nb_peek
+);
+declare_fifo!(
+    f32,
+    sysc_fifo_float_new,
+    sysc_fifo_float_read,
+    sysc_fifo_float_write,
+    sysc_fifo_float_nb_read,
+    sysc_fifo_float_nb_write,
+    sysc_fifo_float_peek,
+    sysc_fifo_float_nb_peek
+);
+declare_fifo!(
+    f64,
+    sysc_fifo_double_new,
+    sysc_fifo_double_read,
+    sysc_fifo_double_write,
+    sysc_fifo_double_nb_read,
+    sysc_fifo_double_nb_write,
+    sysc_fifo_double_peek,
+    sysc_fifo_double_nb_peek
+);
 
 macro_rules! declare_analysis {
     ($ty:ty, $fn_ty:ident, $port_new:ident, $port_write:ident, $subscriber_new:ident, $bind:ident) => {
@@ -568,16 +797,68 @@ macro_rules! declare_analysis {
         extern "C" {
             pub fn $port_new(name: *const c_char) -> *mut sysc_analysis_port;
             pub fn $port_write(port: *mut sysc_analysis_port, value: $ty);
-            pub fn $subscriber_new(function: $fn_ty, user: *mut c_void) -> *mut sysc_analysis_subscriber;
+            pub fn $subscriber_new(
+                function: $fn_ty,
+                user: *mut c_void,
+            ) -> *mut sysc_analysis_subscriber;
             pub fn $bind(port: *mut sysc_analysis_port, subscriber: *mut sysc_analysis_subscriber);
         }
     };
 }
 
-declare_analysis!(c_int, sysc_analysis_bool_fn, sysc_analysis_bool_port_new, sysc_analysis_bool_port_write, sysc_analysis_bool_subscriber_new, sysc_analysis_bool_bind);
-declare_analysis!(i32, sysc_analysis_int32_fn, sysc_analysis_int32_port_new, sysc_analysis_int32_port_write, sysc_analysis_int32_subscriber_new, sysc_analysis_int32_bind);
-declare_analysis!(u32, sysc_analysis_uint32_fn, sysc_analysis_uint32_port_new, sysc_analysis_uint32_port_write, sysc_analysis_uint32_subscriber_new, sysc_analysis_uint32_bind);
-declare_analysis!(i64, sysc_analysis_int64_fn, sysc_analysis_int64_port_new, sysc_analysis_int64_port_write, sysc_analysis_int64_subscriber_new, sysc_analysis_int64_bind);
-declare_analysis!(u64, sysc_analysis_uint64_fn, sysc_analysis_uint64_port_new, sysc_analysis_uint64_port_write, sysc_analysis_uint64_subscriber_new, sysc_analysis_uint64_bind);
-declare_analysis!(f32, sysc_analysis_float_fn, sysc_analysis_float_port_new, sysc_analysis_float_port_write, sysc_analysis_float_subscriber_new, sysc_analysis_float_bind);
-declare_analysis!(f64, sysc_analysis_double_fn, sysc_analysis_double_port_new, sysc_analysis_double_port_write, sysc_analysis_double_subscriber_new, sysc_analysis_double_bind);
+declare_analysis!(
+    c_int,
+    sysc_analysis_bool_fn,
+    sysc_analysis_bool_port_new,
+    sysc_analysis_bool_port_write,
+    sysc_analysis_bool_subscriber_new,
+    sysc_analysis_bool_bind
+);
+declare_analysis!(
+    i32,
+    sysc_analysis_int32_fn,
+    sysc_analysis_int32_port_new,
+    sysc_analysis_int32_port_write,
+    sysc_analysis_int32_subscriber_new,
+    sysc_analysis_int32_bind
+);
+declare_analysis!(
+    u32,
+    sysc_analysis_uint32_fn,
+    sysc_analysis_uint32_port_new,
+    sysc_analysis_uint32_port_write,
+    sysc_analysis_uint32_subscriber_new,
+    sysc_analysis_uint32_bind
+);
+declare_analysis!(
+    i64,
+    sysc_analysis_int64_fn,
+    sysc_analysis_int64_port_new,
+    sysc_analysis_int64_port_write,
+    sysc_analysis_int64_subscriber_new,
+    sysc_analysis_int64_bind
+);
+declare_analysis!(
+    u64,
+    sysc_analysis_uint64_fn,
+    sysc_analysis_uint64_port_new,
+    sysc_analysis_uint64_port_write,
+    sysc_analysis_uint64_subscriber_new,
+    sysc_analysis_uint64_bind
+);
+declare_analysis!(
+    f32,
+    sysc_analysis_float_fn,
+    sysc_analysis_float_port_new,
+    sysc_analysis_float_port_write,
+    sysc_analysis_float_subscriber_new,
+    sysc_analysis_float_bind
+);
+declare_analysis!(
+    f64,
+    sysc_analysis_double_fn,
+    sysc_analysis_double_port_new,
+    sysc_analysis_double_port_write,
+    sysc_analysis_double_subscriber_new,
+    sysc_analysis_double_bind
+);
