@@ -152,6 +152,9 @@ void sysc_trace_clock(sysc_trace_file *file, const sysc_clock *clock,
 typedef struct sysc_tlm_payload sysc_tlm_payload;
 typedef struct sysc_tlm_initiator sysc_tlm_initiator;
 typedef struct sysc_tlm_target sysc_tlm_target;
+typedef struct sysc_tlm_custom_payload sysc_tlm_custom_payload;
+typedef struct sysc_tlm_custom_initiator sysc_tlm_custom_initiator;
+typedef struct sysc_tlm_custom_target sysc_tlm_custom_target;
 
 /* 数值与 tlm_command / tlm_response_status / tlm_phase / tlm_sync_enum 一致 */
 typedef enum sysc_tlm_command {
@@ -221,6 +224,19 @@ void sysc_tlm_payload_set_response(sysc_tlm_payload *payload, int response);
 int sysc_tlm_payload_dmi_allowed(const sysc_tlm_payload *payload);
 void sysc_tlm_payload_set_dmi_allowed(sysc_tlm_payload *payload, int allowed);
 
+/* Rust 自定义扩展：key 由上层按类型分配。set 成功时 value 的所有权转交
+ * 给负载，失败返回 0 且调用方保留所有权。原生 tlm_extension<T> 的 C++
+ * 适配工具见 systemc_tlm_extension.hpp。 */
+typedef void *(*sysc_tlm_extension_clone_fn)(const void *value);
+typedef void (*sysc_tlm_extension_free_fn)(void *value);
+int sysc_tlm_payload_extension_set(sysc_tlm_payload *payload, uint32_t key,
+                                   void *value,
+                                   sysc_tlm_extension_clone_fn clone,
+                                   sysc_tlm_extension_free_fn free);
+void *sysc_tlm_payload_extension_get(const sysc_tlm_payload *payload,
+                                     uint32_t key);
+int sysc_tlm_payload_extension_remove(sysc_tlm_payload *payload, uint32_t key);
+
 /* 回调：延迟参数以秒为单位，可被调用方修改 */
 typedef void (*sysc_tlm_b_transport_fn)(void *user, sysc_tlm_payload *payload,
                                         double *delay_s);
@@ -270,6 +286,60 @@ unsigned int sysc_tlm_initiator_transport_dbg(sysc_tlm_initiator *initiator,
                                               sysc_tlm_payload *payload);
 int sysc_tlm_initiator_get_dmi(sysc_tlm_initiator *initiator,
                                sysc_tlm_payload *payload, sysc_tlm_dmi *dmi);
+
+/* ---------- TLM 自定义协议 ---------- */
+
+/* 独立的 payload / unsigned int phase，不使用默认 GP 协议类型 */
+sysc_tlm_custom_payload *sysc_tlm_custom_payload_new(void);
+void sysc_tlm_custom_payload_free(sysc_tlm_custom_payload *payload);
+uint64_t sysc_tlm_custom_payload_address(
+    const sysc_tlm_custom_payload *payload);
+void sysc_tlm_custom_payload_set_address(sysc_tlm_custom_payload *payload,
+                                         uint64_t address);
+unsigned char *sysc_tlm_custom_payload_data(sysc_tlm_custom_payload *payload);
+unsigned int sysc_tlm_custom_payload_data_length(
+    const sysc_tlm_custom_payload *payload);
+void sysc_tlm_custom_payload_set_data(sysc_tlm_custom_payload *payload,
+                                      unsigned char *data,
+                                      unsigned int length);
+uint64_t sysc_tlm_custom_payload_metadata(
+    const sysc_tlm_custom_payload *payload);
+void sysc_tlm_custom_payload_set_metadata(sysc_tlm_custom_payload *payload,
+                                          uint64_t metadata);
+
+typedef void (*sysc_tlm_custom_b_transport_fn)(
+    void *user, sysc_tlm_custom_payload *payload, double *delay_s);
+typedef int (*sysc_tlm_custom_nb_transport_fn)(
+    void *user, sysc_tlm_custom_payload *payload, unsigned int *phase,
+    double *delay_s);
+
+sysc_tlm_custom_target *sysc_tlm_custom_target_new(const char *name,
+                                                   uint32_t protocol_id);
+const char *sysc_tlm_custom_target_name(
+    const sysc_tlm_custom_target *target);
+void sysc_tlm_custom_target_set_b_transport(
+    sysc_tlm_custom_target *target, sysc_tlm_custom_b_transport_fn function,
+    void *user);
+void sysc_tlm_custom_target_set_nb_transport_fw(
+    sysc_tlm_custom_target *target, sysc_tlm_custom_nb_transport_fn function,
+    void *user);
+
+sysc_tlm_custom_initiator *sysc_tlm_custom_initiator_new(
+    const char *name, uint32_t protocol_id);
+const char *sysc_tlm_custom_initiator_name(
+    const sysc_tlm_custom_initiator *initiator);
+void sysc_tlm_custom_initiator_set_nb_transport_bw(
+    sysc_tlm_custom_initiator *initiator,
+    sysc_tlm_custom_nb_transport_fn function, void *user);
+
+int sysc_tlm_custom_bind(sysc_tlm_custom_initiator *initiator,
+                         sysc_tlm_custom_target *target);
+void sysc_tlm_custom_initiator_b_transport(
+    sysc_tlm_custom_initiator *initiator, sysc_tlm_custom_payload *payload,
+    double *delay_s);
+int sysc_tlm_custom_initiator_nb_transport_fw(
+    sysc_tlm_custom_initiator *initiator, sysc_tlm_custom_payload *payload,
+    unsigned int *phase, double *delay_s);
 
 /* ---------- 与 C++ SystemC 模型按层次名互操作 ---------- */
 

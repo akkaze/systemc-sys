@@ -18,6 +18,8 @@ const SHIM_SOURCES: &[&str] = &[
     "shim/systemc_fifo.cpp",
     "shim/systemc_sync.cpp",
     "shim/systemc_tlm.cpp",
+    "shim/systemc_tlm_extension.cpp",
+    "shim/systemc_tlm_custom.cpp",
     "shim/systemc_analysis.cpp",
     "shim/systemc_hierarchy.cpp",
     "shim/systemc_interop.cpp",
@@ -26,12 +28,19 @@ const SHIM_SOURCES: &[&str] = &[
 fn main() {
     println!("cargo:rerun-if-changed=shim/systemc_shim_internal.h");
     println!("cargo:rerun-if-changed=shim/systemc_shim.h");
+    println!("cargo:rerun-if-changed=shim/systemc_tlm_extension.hpp");
     for source in SHIM_SOURCES {
         println!("cargo:rerun-if-changed={source}");
     }
     println!("cargo:rerun-if-env-changed=SYSTEMC_HOME");
     println!("cargo:rerun-if-env-changed=SYSTEMC_INCLUDE_DIR");
     println!("cargo:rerun-if-env-changed=SYSTEMC_LIB_DIR");
+    println!(
+        "cargo:shim_include={}",
+        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("缺少 CARGO_MANIFEST_DIR"))
+            .join("shim")
+            .display()
+    );
 
     let mut include_dirs: Vec<PathBuf> = Vec::new();
     let mut link_dirs: Vec<PathBuf> = Vec::new();
@@ -83,7 +92,12 @@ fn main() {
             .iter()
             .map(|dir| prefix.join(dir))
             .find(|path| path.is_dir())
-            .unwrap_or_else(|| panic!("systemc-sys: 构建 SystemC 后找不到库目录：{}", prefix.display()));
+            .unwrap_or_else(|| {
+                panic!(
+                    "systemc-sys: 构建 SystemC 后找不到库目录：{}",
+                    prefix.display()
+                )
+            });
         link_dirs.push(lib_dir);
     } else {
         // 回退到系统安装的 SystemC。
@@ -101,9 +115,9 @@ fn main() {
         need_systemc_link = false;
     }
 
-    // 通过 links = "systemc" 把 SystemC 的路径传递给下游构建脚本，
-    // 方便它们把自有的 C++ 模型编译进同一二进制
-    // （下游读取 DEP_SYSTEMC_INCLUDE / DEP_SYSTEMC_LIBDIR）。
+    // 通过 links = "systemc" 把 SystemC 与 shim 头文件路径传递给下游
+    // 构建脚本，方便它们把自有 C++ 模型和原生扩展适配编译进同一二进制
+    // （DEP_SYSTEMC_INCLUDE / LIBDIR / SHIM_INCLUDE）。
     if let Some(include) = include_dirs.first() {
         println!("cargo:include={}", include.display());
     }
