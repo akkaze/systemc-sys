@@ -83,6 +83,16 @@ fn main() {
         need_systemc_link = false;
     }
 
+    // 通过 links = "systemc" 把 SystemC 的路径传递给下游构建脚本，
+    // 方便它们把自有的 C++ 模型编译进同一二进制
+    // （下游读取 DEP_SYSTEMC_INCLUDE / DEP_SYSTEMC_LIBDIR）。
+    if let Some(include) = include_dirs.first() {
+        println!("cargo:include={}", include.display());
+    }
+    if let Some(lib) = link_dirs.first() {
+        println!("cargo:libdir={}", lib.display());
+    }
+
     let mut build = cc::Build::new();
     build
         .cpp(true)

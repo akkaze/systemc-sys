@@ -427,6 +427,89 @@ extern "C" {
     pub fn sysc_tlm_payload_acquire(payload: *mut sysc_tlm_payload);
     pub fn sysc_tlm_payload_release(payload: *mut sysc_tlm_payload);
     pub fn sysc_tlm_payload_ref_count(payload: *const sysc_tlm_payload) -> c_int;
+
+    // ---------- 与 C++ SystemC 模型按层次名互操作 ----------
+    pub fn sysc_tlm_initiator_bind_external(
+        initiator: *mut sysc_tlm_initiator,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_tlm_target_bind_external(
+        target: *mut sysc_tlm_target,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_clock_bind_external_port(clock: *mut sysc_clock, path: *const c_char)
+        -> sysc_bind_status;
+
+    pub fn sysc_signal_bool_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_signal_int32_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_signal_uint32_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_signal_int64_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_signal_uint64_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_signal_float_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_signal_double_bind_external_port(
+        signal: *mut sysc_signal,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+
+    pub fn sysc_port_bool_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_port_int32_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_port_uint32_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_port_int64_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_port_uint64_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_port_float_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+    pub fn sysc_port_double_bind_external_signal(
+        port: *mut sysc_port,
+        path: *const c_char,
+    ) -> sysc_bind_status;
+
+}
+
+/// 互操作绑定结果。
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum sysc_bind_status {
+    /// 绑定成功。
+    SYSC_BIND_OK = 0,
+    /// 层次名不存在（对象尚未创建或路径拼写错误）。
+    SYSC_BIND_NOT_FOUND = 1,
+    /// 对象存在，但不是可绑定的 SystemC 类型（端口方向/类型不匹配等）。
+    SYSC_BIND_WRONG_KIND = 2,
 }
 
 /// 端口方向，与 `sc_in` / `sc_out` / `sc_inout` 对应。

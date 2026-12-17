@@ -271,6 +271,22 @@ unsigned int sysc_tlm_initiator_transport_dbg(sysc_tlm_initiator *initiator,
 int sysc_tlm_initiator_get_dmi(sysc_tlm_initiator *initiator,
                                sysc_tlm_payload *payload, sysc_tlm_dmi *dmi);
 
+/* ---------- 与 C++ SystemC 模型按层次名互操作 ---------- */
+
+/* 绑定结果码 */
+typedef enum sysc_bind_status {
+  SYSC_BIND_OK = 0,
+  SYSC_BIND_NOT_FOUND = 1,   /* 层次名不存在 */
+  SYSC_BIND_WRONG_KIND = 2   /* 对象存在，但不是可绑定的 SystemC 类型 */
+} sysc_bind_status;
+
+/* 把 Rust 发起端绑定到 C++ 模块的目标套接字，path 形如 "cpp_mem.target" */
+sysc_bind_status sysc_tlm_initiator_bind_external(sysc_tlm_initiator *initiator,
+                                                   const char *path);
+/* 把 C++ 模块的发起端套接字绑定到 Rust 目标端，path 形如 "cpp_cpu.initiator" */
+sysc_bind_status sysc_tlm_target_bind_external(sysc_tlm_target *target,
+                                               const char *path);
+
 /* ---------- 端口（sc_in / sc_out / sc_inout） ---------- */
 
 typedef struct sysc_port sysc_port;
@@ -297,6 +313,25 @@ SYSC_DECLARE_PORT(double, double);
 #undef SYSC_DECLARE_PORT
 
 const sysc_event *sysc_port_default_event(const sysc_port *port);
+
+/* 信号/端口与 C++ 模块互连：path 指向 C++ 模块的端口或信号对象 */
+#define SYSC_DECLARE_EXTERNAL_BIND(SUFFIX)                                    \
+  sysc_bind_status sysc_signal_##SUFFIX##_bind_external_port(                 \
+      sysc_signal *signal, const char *path);                                 \
+  sysc_bind_status sysc_port_##SUFFIX##_bind_external_signal(                 \
+      sysc_port *port, const char *path)
+
+SYSC_DECLARE_EXTERNAL_BIND(bool);
+SYSC_DECLARE_EXTERNAL_BIND(int32);
+SYSC_DECLARE_EXTERNAL_BIND(uint32);
+SYSC_DECLARE_EXTERNAL_BIND(int64);
+SYSC_DECLARE_EXTERNAL_BIND(uint64);
+SYSC_DECLARE_EXTERNAL_BIND(float);
+SYSC_DECLARE_EXTERNAL_BIND(double);
+#undef SYSC_DECLARE_EXTERNAL_BIND
+
+sysc_bind_status sysc_clock_bind_external_port(sysc_clock *clock,
+                                               const char *path);
 
 /* ---------- FIFO（sc_fifo / tlm_fifo 共用同一对象） ---------- */
 

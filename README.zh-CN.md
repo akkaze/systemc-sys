@@ -26,6 +26,10 @@ SystemC 的可编程接口是大量模板类，`bindgen` 无法直接生成可�
 - 进程句柄：`sc_get_current_process_handle`、`sc_spawn`、`suspend` / `resume` / `kill` / `reset`
 - 层次与报告：`sc_object` 遍历、`sc_find_object`、`sc_report`
 - TLM-1：analysis 端口/订阅者与 `tlm_utils::tlm_quantumkeeper`
+- 按层次名与既有 C++ SystemC 模块互操作：
+  `sysc_tlm_initiator_bind_external` / `sysc_tlm_target_bind_external`、
+  `sysc_signal_*_bind_external_port`、`sysc_port_*_bind_external_signal`、
+  `sysc_clock_bind_external_port`（由 `sysc_bind_status` 返回绑定结果）
 
 ## 环境要求
 
@@ -42,6 +46,10 @@ SystemC 的可编程接口是大量模板类，`bindgen` 无法直接生成可�
 支持预编译的 SystemC：shim 定义了 `SC_DISABLE_API_VERSION_CHECK`（SystemC 会把
 C++ 标准编码进 API 版本符号），并提供 `sc_main` 占位实现。SystemC 库本身需用
 C++11 或更新标准构建。
+
+本 crate 声明了 `links = "systemc"`，并把解析出的路径导出为
+`DEP_SYSTEMC_INCLUDE` / `DEP_SYSTEMC_LIBDIR`，下游 `build.rs` 可以用同一套
+SystemC 头文件编译自己的 C++ 模型。
 
 ## 用法
 

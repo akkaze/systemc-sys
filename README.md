@@ -30,6 +30,10 @@ most users should depend on `systemc-rs` instead.
   `kill` / `reset`
 - Hierarchy and reporting: `sc_object` traversal, `sc_find_object`, `sc_report`
 - TLM-1: analysis ports/subscribers and `tlm_utils::tlm_quantumkeeper`
+- Interop with existing C++ SystemC modules by hierarchical name:
+  `sysc_tlm_initiator_bind_external` / `sysc_tlm_target_bind_external`,
+  `sysc_signal_*_bind_external_port`, `sysc_port_*_bind_external_signal`,
+  `sysc_clock_bind_external_port` (`sysc_bind_status` reports the result)
 
 ## Requirements
 
@@ -46,6 +50,10 @@ most users should depend on `systemc-rs` instead.
 Prebuilt SystemC libraries are supported: the shim defines `SC_DISABLE_API_VERSION_CHECK`
 (SystemC encodes the C++ standard into its API version symbol) and provides a `sc_main`
 stub. The library itself must be built with C++11 or newer.
+
+The crate declares `links = "systemc"` and exports the resolved paths as
+`DEP_SYSTEMC_INCLUDE` / `DEP_SYSTEMC_LIBDIR`, so a downstream `build.rs` can compile
+its own C++ models against the very same SystemC headers.
 
 ## Usage
 
